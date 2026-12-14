@@ -15,7 +15,6 @@
       <li>Sort buttons on the inventory's bottom edge: by name, weight or type (press name or weight again to reverse). Part stacks are merged; the hotbar is left as it is. Setting: Sort Buttons.</li>
       <li>Works with Better Archery: its quiver rows stay below the extra rows, and sorting leaves the quiver alone.</li>
       <li>Fixed: the extra rows disappearing on spawn when another mod (such as Better Archery) patches the game's inventory resize.</li>
-      <li>Fixed: with BetterEquipSlots, items in the extra rows being moved up into the first rows on load (needs BetterEquipSlots' matching update).</li>
     </ul>
     </td>
   </tr>
