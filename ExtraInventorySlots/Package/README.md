@@ -31,6 +31,7 @@ Thank you for your support, and happy gaming! ⚔️  ...... (A Paypal account i
   * **The panel grows to fit**: the inventory frame gets taller with the rows, and mouse, keyboard and controller all work in the new cells.
   * **Safe when you change your mind**: lowering the number of rows moves items out of the removed rows into free cells, and only drops them at your feet if the inventory is full.
   * **Graves**: everything in the extra rows goes into your grave when you die, and *Take All* gives it back.
+  * **Sort buttons**: sort your inventory by name, weight or type with the buttons on the bottom edge of the inventory panel. Press name or weight again to reverse the order. Part stacks are merged, and the hotbar is left as it is.
   * **Movable panels**: drag the inventory panel and the chest panel by their frame to put them anywhere on screen. They open where you last left them.
 
 <br>
@@ -38,6 +39,7 @@ Thank you for your support, and happy gaming! ⚔️  ...... (A Paypal account i
 ## 🤝 Works with:
 
   * BetterEquipSlots (its equipment and quick slots are kept separate from the extra rows).
+  * Better Archery (its quiver stays in its own hidden rows below the extra rows, and sorting leaves it alone).
 
 <br>
 
@@ -45,7 +47,7 @@ Thank you for your support, and happy gaming! ⚔️  ...... (A Paypal account i
 
   * Change settings in game (with Configuration Manager or the mod settings menu, F7) or by editing `MagicMike.ExtraInventorySlots.cfg`. Defaults are shown in brackets.
   * **General Settings**: **Enable Plugin** (on; local, needs a restart).
-  * **Inventory**: **Extra Rows** (2, from 0 to 5). Set by the server.
+  * **Inventory**: **Extra Rows** (2, from 0 to 5). Set by the server. **Sort Buttons** (on; local).
   * **Panels**: **Draggable Panels** (on; local). Turning it off puts both panels back where the game has them.
 
 <br>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using UnityEngine;
@@ -27,6 +28,11 @@ internal static class ExtraRows
 
 	// Player inventories (the only ones that get the extra rows); set while this mod sets a height itself
 	private static readonly ConditionalWeakTable<Inventory, Player> PlayerInventories = new ConditionalWeakTable<Inventory, Player>();
+
+	// The height each player inventory's items were last laid out for. A height set without this mod's adjustment
+	// leaves the items where they were, so this, not the inventory's height, says where the quiver row and the extra
+	// rows are
+	private static readonly ConditionalWeakTable<Inventory, StrongBox<int>> LayoutHeights = new ConditionalWeakTable<Inventory, StrongBox<int>>();
 
 	private static bool settingHeight;
 
@@ -63,10 +69,25 @@ internal static class ExtraRows
 		{
 			return height;
 		}
-		return height + Extra;
+		height += Extra;
+		SetLayoutHeight(inventory, height);
+		return height;
 	}
 
-	/// <summary>Sets the player's inventory to the game's rows plus the extra ones.</summary>
+	private static void SetLayoutHeight(Inventory inventory, int height)
+	{
+		LayoutHeights.GetValue(inventory, _ => new StrongBox<int>()).Value = height;
+	}
+
+	private static int LayoutHeight(Inventory inventory)
+	{
+		return LayoutHeights.TryGetValue(inventory, out StrongBox<int> height) ? height.Value : inventory.m_height;
+	}
+
+	/// <summary>
+	/// Sets the player's inventory to the game's rows plus the extra ones, plus Better Archery's quiver rows below them.
+	/// Called whenever the height may have been set without the extra rows, before anything acts on it.
+	/// </summary>
 	internal static void Apply(Player player)
 	{
 		Inventory inventory = player?.m_inventory;
@@ -74,26 +95,49 @@ internal static class ExtraRows
 		{
 			return;
 		}
-		int oldHeight = inventory.m_height;
-		int newHeight = VanillaRows(player) + Extra;
-		if (newHeight == oldHeight)
+		int reserved = BetterArcheryCompat.ReservedRows;
+		int height = inventory.m_height;
+		int oldHeight = LayoutHeight(inventory);
+		int newHeight = VanillaRows(player) + Extra + reserved;
+		if (newHeight != height || newHeight != oldHeight)
 		{
-			return;
+			// The quiver is always the last row, so its arrows move with it
+			List<ItemDrop.ItemData> quiver = new List<ItemDrop.ItemData>();
+			if (reserved > 0 && newHeight != oldHeight)
+			{
+				quiver.AddRange(inventory.m_inventory.Where(item => item.m_gridPos.y == oldHeight - 1));
+			}
+			settingHeight = true;
+			try
+			{
+				inventory.SetHeight(newHeight);
+			}
+			finally
+			{
+				settingHeight = false;
+			}
+			SetLayoutHeight(inventory, newHeight);
+			if (newHeight != oldHeight)
+			{
+				MoveOutOfRows(player, inventory, newHeight - reserved, oldHeight, quiver);
+				foreach (ItemDrop.ItemData item in quiver)
+				{
+					item.m_gridPos = new Vector2i(item.m_gridPos.x, newHeight - 1);
+				}
+			}
+			inventory.Changed();
+			Log?.LogInfo($"Player inventory: {height} -> {newHeight} rows (game {VanillaRows(player)}, extra {Extra}, Better Archery {reserved}).");
 		}
-		settingHeight = true;
-		try
+		BetterArcheryCompat.SetQuiverRow(player);
+	}
+
+	/// <summary><see cref="Apply"/>, for a player whose inventory gets the extra rows.</summary>
+	internal static void ApplyIfPlayer(Humanoid humanoid)
+	{
+		if (humanoid is Player player && IsPlayerInventory(player.m_inventory))
 		{
-			inventory.SetHeight(newHeight);
+			Apply(player);
 		}
-		finally
-		{
-			settingHeight = false;
-		}
-		if (newHeight < oldHeight)
-		{
-			MoveOutOfRemovedRows(player, inventory, newHeight, oldHeight);
-		}
-		inventory.Changed();
 	}
 
 	internal static void ApplyToLocalPlayer()
@@ -105,15 +149,16 @@ internal static class ExtraRows
 	}
 
 	/// <summary>
-	/// Items left in rows that were just removed: into a free cell, or dropped at the player's feet. Only those rows are
-	/// looked at, so items other mods keep below the grid (BetterEquipSlots' slots, from row 20) are left alone.
+	/// Items left in rows that are no longer for items (removed, or now Better Archery's), apart from the quiver's: into a
+	/// free cell, or dropped at the player's feet. Only those rows are looked at, so items other mods keep below the grid
+	/// (BetterEquipSlots' slots, from row 20) are left alone.
 	/// </summary>
-	private static void MoveOutOfRemovedRows(Player player, Inventory inventory, int newHeight, int oldHeight)
+	private static void MoveOutOfRows(Player player, Inventory inventory, int usableRows, int oldHeight, List<ItemDrop.ItemData> keep)
 	{
 		List<ItemDrop.ItemData> stranded = new List<ItemDrop.ItemData>();
 		foreach (ItemDrop.ItemData item in inventory.m_inventory)
 		{
-			if (item.m_gridPos.y >= newHeight && item.m_gridPos.y < oldHeight && item.m_gridPos.x >= 0 && item.m_gridPos.x < inventory.m_width)
+			if (item.m_gridPos.y >= usableRows && item.m_gridPos.y < oldHeight && item.m_gridPos.x >= 0 && item.m_gridPos.x < inventory.m_width && !keep.Contains(item))
 			{
 				stranded.Add(item);
 			}
@@ -121,7 +166,7 @@ internal static class ExtraRows
 		int dropped = 0;
 		foreach (ItemDrop.ItemData item in stranded)
 		{
-			Vector2i free = inventory.FindEmptySlot(inventory.TopFirst(item));
+			Vector2i free = FindEmptySlot(inventory, usableRows, inventory.TopFirst(item));
 			if (free.x >= 0)
 			{
 				item.m_gridPos = free;
@@ -137,18 +182,36 @@ internal static class ExtraRows
 		}
 	}
 
-	/// <summary>Grows the inventory panel's frame to the rows the player inventory has now.</summary>
+	// As the game's own, but only in the rows for items: the game's would also fill Better Archery's rows
+	private static Vector2i FindEmptySlot(Inventory inventory, int rows, bool topFirst)
+	{
+		for (int i = 0; i < rows; i++)
+		{
+			int y = topFirst ? i : rows - 1 - i;
+			for (int x = 0; x < inventory.m_width; x++)
+			{
+				if (inventory.GetItemAt(x, y) == null)
+				{
+					return new Vector2i(x, y);
+				}
+			}
+		}
+		return new Vector2i(-1, -1);
+	}
+
+	/// <summary>Grows the inventory panel's frame to the rows the player inventory has now, less Better Archery's hidden ones.</summary>
 	internal static void FitPanel(InventoryGui gui, Inventory inventory)
 	{
 		if (gui == null || inventory == null || gui.m_player == null || gui.m_invGridHeight <= 0f)
 		{
 			return;
 		}
-		float height = gui.m_playerHeight + (inventory.m_height - DefaultRows) * gui.m_invGridHeight;
+		float height = gui.m_playerHeight + (inventory.m_height - BetterArcheryCompat.ReservedRows - DefaultRows) * gui.m_invGridHeight;
 		Vector2 size = gui.m_player.sizeDelta;
 		if (!Mathf.Approximately(size.y, height))
 		{
 			gui.m_player.sizeDelta = new Vector2(size.x, height);
+			Log?.LogInfo($"Inventory panel fitted to {inventory.m_height - BetterArcheryCompat.ReservedRows} of {inventory.m_height} rows.");
 		}
 	}
 }

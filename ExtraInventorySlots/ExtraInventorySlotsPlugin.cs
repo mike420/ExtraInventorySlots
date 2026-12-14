@@ -10,6 +10,8 @@ namespace ExtraInventorySlots;
 [BepInPlugin(PluginGUID, PluginName, PluginVersion)]
 [BepInDependency("com.jotunn.jotunn", BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency("MagicMike.BetterEquipSlots", BepInDependency.DependencyFlags.SoftDependency)]
+// Loaded first, so its quiver code is there to patch
+[BepInDependency(BetterArcheryCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
 [NetworkCompatibility(CompatibilityLevel.ClientMustHaveMod, VersionStrictness.Minor)]
 public class ExtraInventorySlotsPlugin : BaseUnityPlugin
 {
@@ -79,6 +81,7 @@ public class ExtraInventorySlotsPlugin : BaseUnityPlugin
 			ExtraRows.ApplyToLocalPlayer();
 		}
 		DraggablePanels.Attach(InventoryGui.instance);
+		SortButtons.Create(InventoryGui.instance);
 	}
 
 	private void OnDestroy()
@@ -88,6 +91,7 @@ public class ExtraInventorySlotsPlugin : BaseUnityPlugin
 			return;
 		}
 		DraggablePanels.Detach(InventoryGui.instance);
+		SortButtons.Detach();
 		harmony?.UnpatchSelf();
 	}
 

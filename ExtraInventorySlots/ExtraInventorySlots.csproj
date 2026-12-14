@@ -54,6 +54,13 @@
     <Compile Include="ExtraRows.cs" />
     <Compile Include="Patches.cs" />
     <Compile Include="DraggablePanels.cs" />
+    <Compile Include="SortButtons.cs" />
+    <Compile Include="BetterArcheryCompat.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Images\*.png">
+      <LogicalName>ExtraInventorySlots.Images.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\ModSettings\*.cs">
